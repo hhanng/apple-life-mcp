@@ -1,0 +1,20 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.venv/
+dist/
+build/
+
+# Local runtime state & audit DB
+*.db
+*.db-wal
+*.db-shm
+.env
+.env.*
+*.log
+.apple-life-mcp/
+
+# macOS
+.DS_Store
