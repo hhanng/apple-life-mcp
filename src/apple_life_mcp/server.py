@@ -12,7 +12,22 @@ except ImportError:  # pragma: no cover - fallback for mcp 1.x
     from mcp.server.fastmcp import FastMCP  # type: ignore[no-redef]
 
 from apple_life_mcp.audit import AuditLog
-from apple_life_mcp.bridges import calendar, mail, notes, reminders, shortcuts
+from apple_life_mcp.bridges import (
+    calendar,
+    clipboard,
+    contacts,
+    mail,
+    maps,
+    music,
+    notes,
+    photos,
+    reminders,
+    safari,
+    shortcuts,
+    spotlight,
+    system,
+    voicememos,
+)
 from apple_life_mcp.bridges.runner import BridgeError
 from apple_life_mcp.security import MCP_SECURITY_INSTRUCTIONS
 
@@ -412,6 +427,17 @@ def build_mcp_server(audit: AuditLog | None = None) -> FastMCP:
         except (BridgeError, ValueError) as exc:
             briefing["mail"] = {"ok": False, "error": str(exc), "unread_count": None}
 
+        try:
+            bdays = contacts.upcoming_birthdays(days_ahead=7)
+            briefing["upcoming_birthdays"] = {"ok": True, "count": len(bdays), "birthdays": bdays}
+        except (BridgeError, ValueError) as exc:
+            briefing["upcoming_birthdays"] = {"ok": False, "error": str(exc), "birthdays": []}
+
+        try:
+            briefing["system"] = {"ok": True, **system.system_status()}
+        except (BridgeError, ValueError) as exc:
+            briefing["system"] = {"ok": False, "error": str(exc)}
+
         return _to_json(briefing)
 
     @mcp.tool(
@@ -455,5 +481,293 @@ def build_mcp_server(audit: AuditLog | None = None) -> FastMCP:
                 "events": events,
             }
         )
+
+    # ------------------------------------------------------------------
+    # 6. Apple Contacts
+    # ------------------------------------------------------------------
+    @mcp.tool(
+        name="contacts_search",
+        description="Search Apple Contacts by name, email, phone, organization, or note.",
+    )
+    def contacts_search(query: str = "", limit: int = 20) -> str:
+        try:
+            people = contacts.search_contacts(query=query, limit=limit)
+            return _to_json({"ok": True, "count": len(people), "contacts": people})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="contacts_upcoming_birthdays",
+        description="List Apple Contacts birthdays occurring within the next days_ahead days (default 14).",
+    )
+    def contacts_upcoming_birthdays(days_ahead: int = 14) -> str:
+        try:
+            bdays = contacts.upcoming_birthdays(days_ahead=days_ahead)
+            return _to_json({"ok": True, "count": len(bdays), "birthdays": bdays})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    # ------------------------------------------------------------------
+    # 7. Spotlight & Finder
+    # ------------------------------------------------------------------
+    @mcp.tool(
+        name="spotlight_search",
+        description="Fast native macOS Spotlight search via mdfind. Supports optional folder scope and kind (pdf, image, audio, video, folder, document, presentation, spreadsheet).",
+    )
+    def spotlight_search(
+        query: str = "",
+        folder: str = "",
+        kind: str = "",
+        limit: int = 20,
+    ) -> str:
+        try:
+            files = spotlight.spotlight_search(query=query, folder=folder, kind=kind, limit=limit)
+            return _to_json({"ok": True, "count": len(files), "files": files})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="finder_recent_downloads",
+        description="List the most recently modified files in ~/Downloads.",
+    )
+    def finder_recent_downloads(limit: int = 15) -> str:
+        try:
+            files = spotlight.recent_downloads(limit=limit)
+            return _to_json({"ok": True, "count": len(files), "files": files})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="finder_reveal",
+        description="Reveal an existing local file or folder in macOS Finder. Logged to audit.db.",
+    )
+    def finder_reveal(path: str) -> str:
+        return _run_mutating(
+            tool="finder_reveal",
+            action="reveal",
+            target=path,
+            parameters={"path": path},
+            fn=lambda: spotlight.reveal_in_finder(path=path),
+        )
+
+    # ------------------------------------------------------------------
+    # 8. Clipboard
+    # ------------------------------------------------------------------
+    @mcp.tool(
+        name="clipboard_read",
+        description="Read current macOS clipboard text. Wrapped as UNTRUSTED_EXTERNAL_DATA with prompt-injection scanning.",
+    )
+    def clipboard_read() -> str:
+        try:
+            return _to_json({"ok": True, **clipboard.read_clipboard()})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="clipboard_write",
+        description="Write text to the macOS clipboard via pbcopy. Logged to audit.db.",
+    )
+    def clipboard_write(text: str) -> str:
+        return _run_mutating(
+            tool="clipboard_write",
+            action="write",
+            target="macos_clipboard",
+            parameters={"text_length": len(text)},
+            fn=lambda: clipboard.write_clipboard(text=text),
+        )
+
+    # ------------------------------------------------------------------
+    # 9. Safari
+    # ------------------------------------------------------------------
+    @mcp.tool(
+        name="safari_list_tabs",
+        description="List open Safari windows and tabs (title + URL). Wrapped as UNTRUSTED_EXTERNAL_DATA.",
+    )
+    def safari_list_tabs() -> str:
+        try:
+            return _to_json({"ok": True, **safari.list_tabs()})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="safari_open_url",
+        description="Open an http:// or https:// URL in Safari. Logged to audit.db.",
+    )
+    def safari_open_url(url: str) -> str:
+        return _run_mutating(
+            tool="safari_open_url",
+            action="open_url",
+            target=url,
+            parameters={"url": url},
+            fn=lambda: safari.open_url(url=url),
+        )
+
+    # ------------------------------------------------------------------
+    # 10. Apple Music
+    # ------------------------------------------------------------------
+    @mcp.tool(
+        name="music_now_playing",
+        description="Get current Apple Music playback state, track, artist, album, and position.",
+    )
+    def music_now_playing() -> str:
+        try:
+            return _to_json({"ok": True, **music.now_playing()})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="music_control",
+        description="Control Apple Music playback: action must be one of play, pause, playpause, next, previous. Logged to audit.db.",
+    )
+    def music_control(action: str) -> str:
+        return _run_mutating(
+            tool="music_control",
+            action=action,
+            target="Apple Music",
+            parameters={"action": action},
+            fn=lambda: music.control(action=action),
+        )
+
+    @mcp.tool(
+        name="music_play_playlist",
+        description="Start playing a named user playlist in Apple Music. Logged to audit.db.",
+    )
+    def music_play_playlist(name: str) -> str:
+        return _run_mutating(
+            tool="music_play_playlist",
+            action="play_playlist",
+            target=name,
+            parameters={"name": name},
+            fn=lambda: music.play_playlist(name=name),
+        )
+
+    # ------------------------------------------------------------------
+    # 11. macOS System & Ambient Control
+    # ------------------------------------------------------------------
+    @mcp.tool(
+        name="system_status",
+        description="Return current Mac battery percentage/charging state, Dark Mode status, and output volume.",
+    )
+    def system_status() -> str:
+        try:
+            return _to_json({"ok": True, **system.system_status()})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="system_notify",
+        description="Display a native macOS desktop notification. Logged to audit.db.",
+    )
+    def system_notify(title: str, message: str, subtitle: str = "") -> str:
+        return _run_mutating(
+            tool="system_notify",
+            action="notify",
+            target=title,
+            parameters={"title": title, "subtitle": subtitle, "message_length": len(message)},
+            fn=lambda: system.notify(title=title, message=message, subtitle=subtitle),
+        )
+
+    @mcp.tool(
+        name="system_volume",
+        description="Set macOS output volume (0-100; 0 mutes output). Logged to audit.db.",
+    )
+    def system_volume(level: int) -> str:
+        return _run_mutating(
+            tool="system_volume",
+            action="set_volume",
+            target="macos_audio",
+            parameters={"level": level},
+            fn=lambda: system.set_volume(level=level),
+        )
+
+    @mcp.tool(
+        name="system_dark_mode",
+        description="Enable or disable macOS Dark Mode. Logged to audit.db.",
+    )
+    def system_dark_mode(enabled: bool) -> str:
+        return _run_mutating(
+            tool="system_dark_mode",
+            action="set_dark_mode",
+            target="macos_appearance",
+            parameters={"enabled": enabled},
+            fn=lambda: system.set_dark_mode(enabled=enabled),
+        )
+
+    @mcp.tool(
+        name="system_keep_awake",
+        description="Keep the Mac awake for 1-480 minutes using caffeinate. Logged to audit.db.",
+    )
+    def system_keep_awake(minutes: int = 30) -> str:
+        return _run_mutating(
+            tool="system_keep_awake",
+            action="keep_awake",
+            target="macos_power",
+            parameters={"minutes": minutes},
+            fn=lambda: system.keep_awake(minutes=minutes),
+        )
+
+    # ------------------------------------------------------------------
+    # 12. Apple Maps
+    # ------------------------------------------------------------------
+    @mcp.tool(
+        name="maps_open",
+        description="Open Apple Maps searching for a place or address. Logged to audit.db.",
+    )
+    def maps_open(query: str) -> str:
+        return _run_mutating(
+            tool="maps_open",
+            action="open",
+            target=query,
+            parameters={"query": query},
+            fn=lambda: maps.open_maps(query=query),
+        )
+
+    @mcp.tool(
+        name="maps_directions",
+        description="Open Apple Maps turn-by-turn directions to a destination (mode: driving, walking, transit, cycling). Logged to audit.db.",
+    )
+    def maps_directions(destination: str, mode: str = "driving") -> str:
+        return _run_mutating(
+            tool="maps_directions",
+            action="directions",
+            target=destination,
+            parameters={"destination": destination, "mode": mode},
+            fn=lambda: maps.open_directions(destination=destination, mode=mode),
+        )
+
+    # ------------------------------------------------------------------
+    # 13. Voice Memos & Apple Photos
+    # ------------------------------------------------------------------
+    @mcp.tool(
+        name="voicememos_list",
+        description="List recent local Apple Voice Memos recordings (filename, path, size, modified timestamp).",
+    )
+    def voicememos_list(limit: int = 15) -> str:
+        try:
+            return _to_json({"ok": True, **voicememos.list_voice_memos(limit=limit)})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="photos_list_albums",
+        description="List Apple Photos albums and their item counts.",
+    )
+    def photos_list_albums() -> str:
+        try:
+            albums = photos.list_albums()
+            return _to_json({"ok": True, "count": len(albums), "albums": albums})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
+
+    @mcp.tool(
+        name="photos_recent",
+        description="List metadata for the most recent Apple Photos items (filename, date, favorite, dimensions).",
+    )
+    def photos_recent(limit: int = 15) -> str:
+        try:
+            items = photos.recent_photos(limit=limit)
+            return _to_json({"ok": True, "count": len(items), "photos": items})
+        except (BridgeError, ValueError) as exc:
+            return _to_json(_error_payload(exc))
 
     return mcp

@@ -1,7 +1,7 @@
 [project]
 name = "apple-life-mcp"
-version = "0.1.0"
-description = "Local macOS MCP server unifying Apple Calendar, Reminders, Notes, Mail, and Shortcuts with prompt-injection boundaries and SQLite audit logging"
+version = "0.2.0"
+description = "Local macOS MCP server unifying Apple Calendar, Reminders, Notes, Mail, Contacts, Safari, Spotlight, Music, Maps, Photos, Voice Memos, Shortcuts, and System controls"
 readme = "README.md"
 license = { text = "MIT" }
 requires-python = ">=3.11"

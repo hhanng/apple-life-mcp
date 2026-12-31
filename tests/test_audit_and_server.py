@@ -72,8 +72,30 @@ def test_mcp_server_registers_all_required_tools(tmp_path: Path) -> None:
         "shortcuts_list",
         "shortcuts_run",
         "audit_log",
+        "contacts_search",
+        "contacts_upcoming_birthdays",
+        "spotlight_search",
+        "finder_recent_downloads",
+        "finder_reveal",
+        "clipboard_read",
+        "clipboard_write",
+        "safari_list_tabs",
+        "safari_open_url",
+        "music_now_playing",
+        "music_control",
+        "music_play_playlist",
+        "system_status",
+        "system_notify",
+        "system_volume",
+        "system_dark_mode",
+        "system_keep_awake",
+        "maps_open",
+        "maps_directions",
+        "voicememos_list",
+        "photos_list_albums",
+        "photos_recent",
     }
-    assert expected.issubset(tool_names)
+    assert expected == tool_names
 
 
 def test_mutating_tool_writes_audit_entry(tmp_path: Path) -> None:

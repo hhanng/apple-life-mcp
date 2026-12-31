@@ -1,17 +1,18 @@
 # apple-life-mcp
 
-A 100% local macOS MCP server that unifies **Apple Calendar**, **Apple Reminders**, **Apple Notes**, **Apple Mail**, and **macOS Shortcuts/Focus** behind a single stdio MCP interface — shared across Antigravity, Claude Desktop, Claude Code, Codex, and Mochi.
+A 100% local macOS MCP server that unifies the Apple ecosystem — **Calendar**, **Reminders**, **Notes**, **Mail**, **Contacts**, **Spotlight & Finder**, **Clipboard**, **Safari**, **Apple Music**, **System Controls**, **Apple Maps**, **Voice Memos**, **Apple Photos**, and **Shortcuts/Focus** — behind a single stdio MCP interface (42 tools) shared across Antigravity, Claude Desktop, Claude Code, Codex, and Mochi.
 
-Zero paid APIs. Zero cloud dependencies. Native macOS bridges (`osascript` / JXA / `shortcuts` CLI), prompt-injection boundaries for external Mail, and a local SQLite audit log for every mutation.
+Zero paid APIs. Zero cloud dependencies. Native macOS bridges (`osascript` / JXA / `mdfind` / `pbcopy` / `pbpaste` / `pmset` / `caffeinate` / `shortcuts` CLI), prompt-injection boundaries for external data, and a local SQLite audit log for every mutation.
 
 ## Security Model
 
-1. **Untrusted Mail Boundary**: Every message returned by `mail_unread` and `mail_search` is wrapped in an explicit `UNTRUSTED_EXTERNAL_DATA` envelope with a `security_notice`, randomized `data_boundary_id`, invisible-Unicode stripping, and prompt-injection heuristic scoring.
-2. **Draft-Only Mail**: `mail_create_draft` only opens a draft in Mail.app — it never auto-sends emails.
+1. **Untrusted Data Boundaries**: External Apple Mail (`mail_unread`, `mail_search`), Clipboard (`clipboard_read`), and Safari tabs (`safari_list_tabs`) are wrapped in explicit `UNTRUSTED_EXTERNAL_DATA` envelopes with a `security_notice`, randomized `data_boundary_id`, invisible-Unicode stripping, and prompt-injection heuristic scoring.
+2. **Draft-Only Mail**: `mail_create_draft` only opens a visible draft in Mail.app — it never auto-sends emails.
 3. **Zero Script Injection**: JXA and AppleScript bridges pass all user parameters via structured JSON `argv` rather than string interpolation into script source.
-4. **Local SQLite Audit Log**: Every mutating tool call (`calendar_create_event`, `calendar_delete_event`, `reminders_add`, `reminders_complete`, `notes_create`, `notes_append`, `mail_create_draft`, `shortcuts_run`) is logged to `~/.apple-life-mcp/audit.db` (`0600` permissions) and inspectable via `audit_log()`.
+4. **Local SQLite Audit Log**: Every mutating tool call is logged to `~/.apple-life-mcp/audit.db` (`0600` permissions) and inspectable via `audit_log()`.
+5. **No Secrets Exposure**: Passwords / Keychain are intentionally excluded.
 
-## Available MCP Tools
+## Available MCP Tools (42)
 
 ### Apple Calendar
 - `calendar_list_calendars()`
@@ -37,11 +38,48 @@ Zero paid APIs. Zero cloud dependencies. Native macOS bridges (`osascript` / JXA
 - `mail_search(query, limit=15)` — wrapped as `UNTRUSTED_EXTERNAL_DATA`
 - `mail_create_draft(to, subject, body)` — creates a draft only, never sends
 
+### Apple Contacts
+- `contacts_search(query="", limit=20)`
+- `contacts_upcoming_birthdays(days_ahead=14)`
+
+### Spotlight & Finder
+- `spotlight_search(query="", folder="", kind="", limit=20)`
+- `finder_recent_downloads(limit=15)`
+- `finder_reveal(path)`
+
+### Clipboard
+- `clipboard_read()` — wrapped as `UNTRUSTED_EXTERNAL_DATA`
+- `clipboard_write(text)`
+
+### Safari
+- `safari_list_tabs()` — wrapped as `UNTRUSTED_EXTERNAL_DATA`
+- `safari_open_url(url)` — `http://` and `https://` only
+
+### Apple Music
+- `music_now_playing()`
+- `music_control(action)` — `play`, `pause`, `playpause`, `next`, `previous`
+- `music_play_playlist(name)`
+
+### macOS System & Ambient Control
+- `system_status()` — battery, charging state, Dark Mode, output volume
+- `system_notify(title, message, subtitle="")`
+- `system_volume(level)`
+- `system_dark_mode(enabled)`
+- `system_keep_awake(minutes=30)` — bounded `caffeinate` (1–480 min)
+
+### Apple Maps
+- `maps_open(query)`
+- `maps_directions(destination, mode="driving")` — `driving`, `walking`, `transit`, `cycling`
+
+### Voice Memos & Apple Photos
+- `voicememos_list(limit=15)`
+- `photos_list_albums()`
+- `photos_recent(limit=15)`
+
 ### Daily Snapshot, Shortcuts & Audit
-- `apple_today_briefing()` — today's Calendar events + open/due Reminders + unread Mail count
-- `shortcuts_list()` — list available macOS Shortcuts
-- `shortcuts_run(name, input_text="")` — trigger a macOS Shortcut (e.g., Focus modes)
-- `audit_log(limit=20)` — inspect recent mutating tool calls
+- `apple_today_briefing()` — today's Calendar events + open/due Reminders + unread Mail count + upcoming birthdays + system status
+- `shortcuts_list()` / `shortcuts_run(name, input_text="")`
+- `audit_log(limit=20)`
 
 ## Quick Start
 
@@ -58,11 +96,6 @@ uv sync --extra dev
 # Run stdio MCP server (invoked automatically by your MCP clients)
 .venv/bin/apple-life-mcp mcp
 ```
-
-## macOS Permissions
-
-The first time you run `apple-life-mcp doctor` or invoke a tool, macOS will prompt you to grant **Automation** access under:
-**System Settings → Privacy & Security → Automation** for Calendar, Reminders, Notes, and Mail.
 
 ## Development & Tests
 
