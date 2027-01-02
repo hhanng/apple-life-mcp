@@ -4,6 +4,10 @@ A 100% local macOS MCP server that unifies the Apple ecosystem — **Calendar**,
 
 Zero paid APIs. Zero cloud dependencies. Native macOS bridges (`osascript` / JXA / `mdfind` / `pbcopy` / `pbpaste` / `pmset` / `caffeinate` / `shortcuts` CLI), prompt-injection boundaries for external data, and a local SQLite audit log for every mutation.
 
+## Demo
+
+![Animated tutorial: how apple-life-mcp works](demo.gif)
+
 ## Security Model
 
 1. **Untrusted Data Boundaries**: External Apple Mail (`mail_unread`, `mail_search`), Clipboard (`clipboard_read`), and Safari tabs (`safari_list_tabs`) are wrapped in explicit `UNTRUSTED_EXTERNAL_DATA` envelopes with a `security_notice`, randomized `data_boundary_id`, invisible-Unicode stripping, and prompt-injection heuristic scoring.
